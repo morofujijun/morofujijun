@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>全国公開模試 成績推移</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Noto Sans JP', sans-serif; }
+        body { background: #f0f4f8; min-height: 100vh; }
+
+        .header-card {
+            background: linear-gradient(135deg, #1e3a5f 0%, #005bac 100%);
+            border-radius: 16px;
+            padding: 24px 32px;
+            color: white;
+            box-shadow: 0 4px 24px rgba(0,91,172,0.25);
+        }
+        .stat-pill {
+            background: rgba(255,255,255,0.12);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 12px;
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .stat-pill.highlight {
+            background: rgba(255,255,255,0.22);
+            border-color: rgba(255,255,255,0.4);
+        }
+        .stat-pill .label { font-size: 10px; font-weight: 700; letter-spacing: 0.05em; opacity: 0.75; line-height: 1.4; }
+        .stat-pill .value { font-size: 28px; font-weight: 900; line-height: 1; letter-spacing: -0.02em; }
+        .stat-pill .sub   { font-size: 9px; opacity: 0.6; margin-top: 2px; }
+
+        .control-card {
+            background: white;
+            border-radius: 14px;
+            padding: 14px 20px;
+            box-shadow: 0 1px 8px rgba(0,0,0,0.07);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .tab-group { display: flex; background: #f0f4f8; border-radius: 10px; padding: 3px; gap: 2px; }
+        .tab-btn {
+            padding: 7px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            color: #6b7280;
+            background: transparent;
+            white-space: nowrap;
+        }
+        .tab-btn.active { background: white; color: #005bac; box-shadow: 0 1px 6px rgba(0,91,172,0.18); }
+
+        .filter-group { display: flex; gap: 6px; align-items: center; }
+        .filter-label { font-size: 11px; font-weight: 700; color: #9ca3af; letter-spacing: 0.05em; text-transform: uppercase; margin-right: 4px; }
+        .filter-btn {
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            border: 1.5px solid #e5e7eb;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            color: #6b7280;
+            background: white;
+        }
+        .filter-btn[data-grade="all"].active { background: #374151; border-color: transparent; color: white; }
+        .filter-btn[data-grade="4"].active   { background: #4f46e5; border-color: transparent; color: white; }
+        .filter-btn[data-grade="5"].active   { background: #0891b2; border-color: transparent; color: white; }
+        .filter-btn[data-grade="6"].active   { background: #9333ea; border-color: transparent; color: white; }
+
+        .chart-card {
+            background: white;
+            border-radius: 14px;
+            padding: 24px;
+            box-shadow: 0 1px 8px rgba(0,0,0,0.07);
+            overflow-x: auto;
+        }
+
+        .table-card { background: white; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 8px rgba(0,0,0,0.07); }
+        .table-header { padding: 16px 24px; border-bottom: 2px solid #f3f4f6; display: flex; align-items: center; gap: 10px; }
+        .table-header h2 { font-size: 15px; font-weight: 700; color: #111827; }
+        .table-header span { font-size: 11px; color: #9ca3af; }
+
+        table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 13px; }
+        thead tr { background: #f8fafc; }
+        thead th {
+            padding: 10px 12px;
+            font-size: 11px;
+            font-weight: 700;
+            color: #6b7280;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            text-align: center;
+            border-bottom: 2px solid #e5e7eb;
+        }
+        thead th.subject-header { border-left: 1px solid #e5e7eb; min-width: 80px; }
+
+        tbody tr { border-bottom: 1px solid #f3f4f6; transition: background 0.1s; }
+        tbody tr:hover { background: #f8fafc; }
+        tbody tr:last-child { border-bottom: none; }
+
+        td { padding: 8px 12px; text-align: center; vertical-align: middle; }
+
+        .grade-cell { padding: 8px 6px; width: 52px; }
+        .grade-badge {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 38px; height: 32px; border-radius: 8px;
+            font-size: 11px; font-weight: 800; letter-spacing: -0.02em;
+        }
+        .grade-4 .grade-badge { background: #eef2ff; color: #4f46e5; }
+        .grade-5 .grade-badge { background: #ecfeff; color: #0891b2; }
+        .grade-6 .grade-badge { background: #faf5ff; color: #9333ea; }
+
+        .date-cell { color: #9ca3af; font-size: 12px; }
+        .no-cell   { color: #374151; font-weight: 700; font-size: 13px; }
+
+        .subject-cell { border-left: 1px solid #f3f4f6; }
+        .dev-val   { font-size: 15px; font-weight: 800; line-height: 1; }
+        .score-val { font-size: 11px; color: #9ca3af; margin-top: 2px; }
+
+        .col-total4 { background: #fff5f5; }
+        .col-total4 .dev-val { color: #dc2626; }
+        .col-total2 .dev-val { color: #ea580c; }
+        .col-ja     { background: #fff0f8; }
+        .col-ja .dev-val { color: #ec4899; }
+        .col-ma     { background: #eff6ff; }
+        .col-ma .dev-val { color: #2563eb; }
+        .col-so     { background: #fffbeb; }
+        .col-so .dev-val { color: #ca8a04; }
+        .col-sc     { background: #f0fdf4; }
+        .col-sc .dev-val { color: #16a34a; }
+
+        .section-divider td {
+            padding: 5px 12px;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            text-align: left;
+            background: #f8fafc;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        ::-webkit-scrollbar { height: 5px; width: 5px; }
+        ::-webkit-scrollbar-track { background: #f3f4f6; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
+    </style>
+</head>
+<body>
+<div class="max-w-6xl mx-auto p-4 sm:p-6 space-y-4">
+
+    <!-- ヘッダー -->
+    <div class="header-card">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+                <p style="font-size:10px; font-weight:700; opacity:0.55; letter-spacing:0.1em; text-transform:uppercase; margin-bottom:4px;">日能研 全国公開模試</p>
+                <h1 style="font-size:20px; font-weight:900; letter-spacing:-0.02em;">成績推移レポート</h1>
+                <p style="font-size:13px; opacity:0.55; margin-top:4px;">4〜6年生 全25回</p>
+            </div>
+            <div style="display:flex; gap:12px; flex-wrap:wrap;">
+                <div class="stat-pill">
+                    <div>
+                        <div class="label">直近5回平均<br>4科偏差値</div>
+                    </div>
+                    <div class="value" id="avg-5-dev">--.-</div>
+                </div>
+                <div class="stat-pill highlight">
+                    <div>
+                        <div class="label">最新回<br>4科偏差値</div>
+                        <div class="sub" id="latest-label">--</div>
+                    </div>
+                    <div class="value" id="latest-dev">--.-</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- コントロール -->
+    <div class="control-card">
+        <div class="tab-group">
+            <button id="btn-dev_total"      class="tab-btn active"   onclick="switchTab('dev_total')">偏差値 総合</button>
+            <button id="btn-dev_subjects"   class="tab-btn inactive"  onclick="switchTab('dev_subjects')">偏差値 各教科</button>
+            <button id="btn-score_total"    class="tab-btn inactive"  onclick="switchTab('score_total')">得点 総合</button>
+            <button id="btn-score_subjects" class="tab-btn inactive"  onclick="switchTab('score_subjects')">得点 各教科</button>
+        </div>
+        <div class="filter-group">
+            <span class="filter-label">表示</span>
+            <button id="flt-all" data-grade="all" class="filter-btn active"   onclick="setFilter('all')">全期間</button>
+            <button id="flt-4"   data-grade="4"   class="filter-btn inactive" onclick="setFilter(4)">4年</button>
+            <button id="flt-5"   data-grade="5"   class="filter-btn inactive" onclick="setFilter(5)">5年</button>
+            <button id="flt-6"   data-grade="6"   class="filter-btn inactive" onclick="setFilter(6)">6年</button>
+        </div>
+    </div>
+
+    <!-- グラフ -->
+    <div class="chart-card">
+        <div style="position:relative; height:360px; min-width:700px;">
+            <canvas id="myChart"></canvas>
+        </div>
+    </div>
+
+    <!-- テーブル -->
+    <div class="table-card">
+        <div class="table-header">
+            <h2>成績データ詳細</h2>
+            <span>偏差値 / 得点</span>
+        </div>
+        <div style="overflow-x:auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width:52px;">学年</th>
+                        <th style="width:44px;">回</th>
+                        <th style="width:58px;">日付</th>
+                        <th class="subject-header col-total4">4科</th>
+                        <th class="subject-header">2科</th>
+                        <th class="subject-header col-ja">国語</th>
+                        <th class="subject-header col-ma">算数</th>
+                        <th class="subject-header col-so">社会</th>
+                        <th class="subject-header col-sc">理科</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+const allData = [
+    { grade:4, no:1,  date:"03/02", total4:{score:353,dev:58},   total2:{score:199,dev:61},   ja:{score:81, dev:54}, ma:{score:118,dev:65}, so:{score:82,dev:55}, sc:{score:72,dev:53} },
+    { grade:4, no:2,  date:"04/27", total4:{score:330,dev:58},   total2:{score:168,dev:56},   ja:{score:45, dev:45}, ma:{score:123,dev:64}, so:{score:77,dev:57}, sc:{score:85,dev:61} },
+    { grade:4, no:3,  date:"06/29", total4:{score:373,dev:60},   total2:{score:191,dev:57},   ja:{score:94, dev:58}, ma:{score:97, dev:54}, so:{score:93,dev:64}, sc:{score:89,dev:62} },
+    { grade:4, no:4,  date:"09/07", total4:{score:382,dev:60},   total2:{score:235,dev:65},   ja:{score:118,dev:62}, ma:{score:117,dev:65}, so:{score:90,dev:58}, sc:{score:57,dev:47} },
+    { grade:4, no:5,  date:"10/05", total4:{score:413,dev:66},   total2:{score:236,dev:67},   ja:{score:107,dev:65}, ma:{score:129,dev:67}, so:{score:94,dev:65}, sc:{score:83,dev:60} },
+    { grade:4, no:6,  date:"11/02", total4:{score:396,dev:62},   total2:{score:243,dev:63},   ja:{score:126,dev:62}, ma:{score:117,dev:61}, so:{score:77,dev:58}, sc:{score:76,dev:60} },
+    { grade:4, no:7,  date:"11/30", total4:{score:395,dev:62},   total2:{score:247,dev:65},   ja:{score:127,dev:63}, ma:{score:120,dev:64}, so:{score:72,dev:52}, sc:{score:76,dev:60} },
+    { grade:4, no:8,  date:"01/11", total4:{score:423,dev:64},   total2:{score:248,dev:65},   ja:{score:104,dev:54}, ma:{score:144,dev:72}, so:{score:97,dev:63}, sc:{score:78,dev:58} },
+    { grade:5, no:1,  date:"02/08", total4:{score:385,dev:62},   total2:{score:238,dev:65},   ja:{score:103,dev:54}, ma:{score:135,dev:70}, so:{score:74,dev:54}, sc:{score:73,dev:59} },
+    { grade:5, no:2,  date:"03/01", total4:{score:388,dev:62},   total2:{score:243,dev:64},   ja:{score:121,dev:61}, ma:{score:122,dev:64}, so:{score:81,dev:60}, sc:{score:64,dev:58} },
+    { grade:5, no:3,  date:"04/05", total4:{score:395,dev:62},   total2:{score:238,dev:63},   ja:{score:121,dev:60}, ma:{score:117,dev:63}, so:{score:75,dev:58}, sc:{score:82,dev:60} },
+    { grade:5, no:4,  date:"04/26", total4:{score:360,dev:59},   total2:{score:212,dev:58},   ja:{score:102,dev:52}, ma:{score:110,dev:61}, so:{score:89,dev:62}, sc:{score:59,dev:56} },
+    { grade:5, no:5,  date:"05/31", total4:{score:362,dev:61},   total2:{score:234,dev:65},   ja:{score:116,dev:59}, ma:{score:118,dev:66}, so:{score:58,dev:52}, sc:{score:70,dev:61} },
+    { grade:5, no:6,  date:"06/28", total4:{score:376,dev:61},   total2:{score:227,dev:62},   ja:{score:110,dev:56}, ma:{score:117,dev:65}, so:{score:76,dev:57}, sc:{score:73,dev:61} },
+    { grade:5, no:7,  date:"09/06", total4:{score:408,dev:66},   total2:{score:235,dev:67},   ja:{score:107,dev:63}, ma:{score:128,dev:68}, so:{score:80,dev:60}, sc:{score:93,dev:66} },
+    { grade:5, no:8,  date:"10/04", total4:{score:388,dev:64},   total2:{score:229,dev:66},   ja:{score:120,dev:66}, ma:{score:109,dev:64}, so:{score:82,dev:59}, sc:{score:77,dev:61} },
+    { grade:5, no:9,  date:"11/01", total4:{score:398,dev:65},   total2:{score:234,dev:64},   ja:{score:124,dev:63}, ma:{score:110,dev:63}, so:{score:90,dev:64}, sc:{score:74,dev:63} },
+    { grade:5, no:10, date:"11/29", total4:{score:353,dev:61},   total2:{score:215,dev:62},   ja:{score:112,dev:60}, ma:{score:103,dev:61}, so:{score:65,dev:56}, sc:{score:73,dev:60} },
+    { grade:5, no:11, date:"12/14", total4:{score:381,dev:66},   total2:{score:225,dev:66},   ja:{score:107,dev:61}, ma:{score:118,dev:68}, so:{score:82,dev:62}, sc:{score:74,dev:65} },
+    { grade:5, no:12, date:"01/10", total4:{score:415,dev:65},   total2:{score:254,dev:65},   ja:{score:124,dev:59}, ma:{score:130,dev:68}, so:{score:73,dev:60}, sc:{score:88,dev:67} },
+    { grade:6, no:1,  date:"02/08", total4:{score:338,dev:61.0}, total2:{score:184,dev:61.0}, ja:{score:73, dev:54.0},ma:{score:111,dev:65.0},so:{score:78,dev:60.0},sc:{score:76,dev:60.0} },
+    { grade:6, no:2,  date:"03/01", total4:{score:350,dev:63.0}, total2:{score:210,dev:63.0}, ja:{score:109,dev:59.0},ma:{score:101,dev:64.0},so:{score:69,dev:60.0},sc:{score:71,dev:60.0} },
+    { grade:6, no:3,  date:"04/05", total4:{score:385,dev:65.8}, total2:{score:234,dev:67.3}, ja:{score:112,dev:61.6},ma:{score:122,dev:69.2},so:{score:69,dev:57.8},sc:{score:82,dev:65.2} },
+    { grade:6, no:4,  date:"05/06", total4:{score:356,dev:64.3}, total2:{score:217,dev:64.9}, ja:{score:107,dev:62.1},ma:{score:110,dev:65.0},so:{score:69,dev:60.2},sc:{score:70,dev:63.0} },
+    { grade:6, no:5,  date:"05/31", total4:{score:342,dev:61.2}, total2:{score:221,dev:64.9}, ja:{score:111,dev:62.0},ma:{score:110,dev:64.6},so:{score:51,dev:51.1},sc:{score:70,dev:59.0} },
+];
+
+const gradeColors = { 4: '#4f46e5', 5: '#0891b2', 6: '#9333ea' };
+const gradeNames  = { 4: '4年生', 5: '5年生', 6: '6年生' };
+const colors = { total4:'#dc2626', total2:'#ea580c', ja:'#ec4899', ma:'#2563eb', so:'#ca8a04', sc:'#16a34a' };
+
+let currentChartType = 'dev_total';
+let currentFilter    = 'all';
+let myChart          = null;
+
+function getFilteredData() {
+    return currentFilter === 'all' ? allData : allData.filter(d => d.grade === currentFilter);
+}
+
+function fmt(v) { return Number.isInteger(v) ? v.toFixed(1) : v; }
+
+function updateSummary() {
+    const latest = allData[allData.length - 1];
+    document.getElementById('latest-label').textContent = `${latest.grade}年 第${latest.no}回 (${latest.date})`;
+    document.getElementById('latest-dev').textContent   = latest.total4.dev.toFixed(1);
+    const recent5 = allData.slice(-5);
+    document.getElementById('avg-5-dev').textContent =
+        (recent5.reduce((s, d) => s + d.total4.dev, 0) / recent5.length).toFixed(1);
+}
+
+function renderChart() {
+    const data = getFilteredData();
+    const ctx  = document.getElementById('myChart').getContext('2d');
+    if (myChart) myChart.destroy();
+
+    const labels = data.map(d =>
+        currentFilter === 'all' ? `${d.grade}年 #${d.no}\n${d.date}` : `第${d.no}回\n${d.date}`
+    );
+
+    const fontBase = { family: "'Noto Sans JP', sans-serif" };
+
+    const scales = (min, max) => ({
+        x: { ticks: { font: {...fontBase, size:10}, color:'#9ca3af' }, grid: { color:'#f3f4f6' } },
+        y: { min, max, grid: { color:'#f3f4f6' }, ticks: { font: {...fontBase, size:11}, color:'#6b7280' } }
+    });
+
+    const pluginBase = {
+        legend: { position:'bottom', labels: { font: fontBase, usePointStyle:true, pointStyleWidth:14, padding:16 } },
+        tooltip: { mode:'index', intersect:false }
+    };
+
+    const line = (label, getter, color, width=2, dash=[]) => ({
+        label, data: data.map(getter),
+        borderColor: color, backgroundColor: color,
+        tension: 0.3, borderWidth: width, borderDash: dash,
+        pointRadius: 4, pointHoverRadius: 6,
+        pointBackgroundColor: 'white', pointBorderWidth: 2, pointBorderColor: color
+    });
+
+    const cfgs = {
+        dev_total: {
+            type: 'line',
+            data: { labels, datasets: [
+                line('4科目 偏差値', d=>d.total4.dev, colors.total4, 3),
+                line('2科目 偏差値', d=>d.total2.dev, colors.total2, 2, [5,4]),
+            ]},
+            options: { responsive:true, maintainAspectRatio:false, scales:scales(45,75), plugins:pluginBase }
+        },
+        dev_subjects: {
+            type: 'line',
+            data: { labels, datasets: [
+                line('国語', d=>d.ja.dev, colors.ja),
+                line('算数', d=>d.ma.dev, colors.ma),
+                line('社会', d=>d.so.dev, colors.so),
+                line('理科', d=>d.sc.dev, colors.sc),
+            ]},
+            options: { responsive:true, maintainAspectRatio:false, scales:scales(45,75), plugins:pluginBase }
+        },
+        score_total: {
+            type: 'bar',
+            data: { labels, datasets: [{
+                label: '4科目 得点', data: data.map(d=>d.total4.score),
+                backgroundColor: data.map(d=>gradeColors[d.grade]+'88'),
+                borderColor:     data.map(d=>gradeColors[d.grade]),
+                borderWidth: 1.5, borderRadius: 4
+            }]},
+            options: { responsive:true, maintainAspectRatio:false, scales:scales(200,500), plugins:pluginBase }
+        },
+        score_subjects: {
+            type: 'line',
+            data: { labels, datasets: [
+                line('国語', d=>d.ja.score, colors.ja),
+                line('算数', d=>d.ma.score, colors.ma),
+                line('社会', d=>d.so.score, colors.so),
+                line('理科', d=>d.sc.score, colors.sc),
+            ]},
+            options: { responsive:true, maintainAspectRatio:false, scales:scales(0,160), plugins:pluginBase }
+        }
+    };
+
+    myChart = new Chart(ctx, cfgs[currentChartType]);
+}
+
+function renderTable() {
+    const data = getFilteredData();
+    const tbody = document.getElementById('tbody');
+    let html = '';
+    let lastGrade = null;
+
+    data.forEach(d => {
+        if (currentFilter === 'all' && d.grade !== lastGrade) {
+            html += `<tr class="section-divider"><td colspan="9"><span style="color:${gradeColors[d.grade]};">▸ ${gradeNames[d.grade]}</span></td></tr>`;
+            lastGrade = d.grade;
+        }
+
+        const cell = (v, s, cls='') => `
+            <td class="subject-cell ${cls}">
+                <div class="dev-val">${fmt(v)}</div>
+                <div class="score-val">${s}点</div>
+            </td>`;
+
+        html += `
+            <tr class="grade-${d.grade}">
+                <td class="grade-cell"><span class="grade-badge">${d.grade}年</span></td>
+                <td class="no-cell">#${d.no}</td>
+                <td class="date-cell">${d.date}</td>
+                ${cell(d.total4.dev, d.total4.score, 'col-total4')}
+                ${cell(d.total2.dev, d.total2.score)}
+                ${cell(d.ja.dev,     d.ja.score,     'col-ja')}
+                ${cell(d.ma.dev,     d.ma.score,     'col-ma')}
+                ${cell(d.so.dev,     d.so.score,     'col-so')}
+                ${cell(d.sc.dev,     d.sc.score,     'col-sc')}
+            </tr>`;
+    });
+
+    tbody.innerHTML = html;
+}
+
+function switchTab(type) {
+    currentChartType = type;
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active',   btn.id === `btn-${type}`);
+        btn.classList.toggle('inactive', btn.id !== `btn-${type}`);
+    });
+    renderChart();
+}
+
+function setFilter(filter) {
+    currentFilter = filter;
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+        const match = btn.id === `flt-${filter}`;
+        btn.classList.toggle('active',   match);
+        btn.classList.toggle('inactive', !match);
+    });
+    renderChart();
+    renderTable();
+}
+
+window.onload = () => {
+    updateSummary();
+    renderChart();
+    renderTable();
+};
+</script>
+</body>
+</html>
